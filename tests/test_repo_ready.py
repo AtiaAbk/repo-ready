@@ -115,6 +115,29 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("Not a directory", err.getvalue())
 
+    def test_ignore_flag_excludes_checks_and_adjusts_max_score(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            _populate_full_repo(Path(tmp))
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli.main([tmp, "--format", "json", "--ignore", "code_of_conduct,ci_workflow", "--ignore", "tests"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            ids = {r["id"] for r in payload["results"]}
+            self.assertNotIn("code_of_conduct", ids)
+            self.assertNotIn("ci_workflow", ids)
+            self.assertNotIn("tests", ids)
+            self.assertEqual(payload["max_score"], 75)
+            self.assertEqual(payload["score"], 75)
+
+    def test_unknown_ignore_id_returns_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                rc = cli.main([tmp, "--ignore", "does_not_exist"])
+            self.assertEqual(rc, 2)
+            self.assertIn("does_not_exist", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit with code 1 if the score is below SCORE (0-100).",
     )
     parser.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        metavar="CHECK_ID",
+        help="Skip a check ID (repeatable or comma-separated).",
+    )
+    parser.add_argument(
         "--agent-only",
         action="store_true",
         help="Only scan AI agent instruction files and MCP configs (AGENTS.md, CLAUDE.md, SKILL.md, mcp.json).",
@@ -110,9 +117,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"[{f.severity.upper()}] {f.file} ({f.rule}): {f.message}")
         return 1 if findings else 0
 
+    ignored = {item.strip() for raw in args.ignore for item in raw.split(",") if item.strip()}
+
     try:
-        report = audit(args.path)
-    except FileNotFoundError as exc:
+        report = audit(args.path, ignore=ignored)
+    except (FileNotFoundError, ValueError) as exc:
         print(f"repo-ready: {exc}", file=sys.stderr)
         return 2
 
