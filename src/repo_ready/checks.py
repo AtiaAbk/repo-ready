@@ -463,10 +463,31 @@ CHECKS: tuple[Callable[[Path], CheckResult], ...] = (
     check_agent_security,
 )
 
+CHECK_BY_ID: dict[str, Callable[[Path], CheckResult]] = {
+    "readme": check_readme,
+    "license": check_license,
+    "contributing": check_contributing,
+    "code_of_conduct": check_code_of_conduct,
+    "security_policy": check_security_policy,
+    "github_templates": check_templates,
+    "ci_workflow": check_ci,
+    "tests": check_tests,
+    "gitignore": check_gitignore,
+    "secrets": check_secrets,
+    "agent_security": check_agent_security,
+}
 
-def audit(path: str | Path) -> AuditReport:
-    """Run all readiness checks on *path* and return an AuditReport."""
+
+def audit(path: str | Path, *, ignore: set[str] | frozenset[str] = frozenset()) -> AuditReport:
+    """Run all non-ignored readiness checks on *path* and return an AuditReport."""
+    unknown = sorted(set(ignore) - set(CHECK_BY_ID))
+    if unknown:
+        valid = ", ".join(sorted(CHECK_BY_ID))
+        raise ValueError(f"Unknown check ID(s): {', '.join(unknown)}. Valid IDs: {valid}")
     root = Path(path).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Not a directory: {root}")
-    return AuditReport(path=str(root), results=[check(root) for check in CHECKS])
+    return AuditReport(
+        path=str(root),
+        results=[check(root) for check_id, check in CHECK_BY_ID.items() if check_id not in ignore],
+    )
