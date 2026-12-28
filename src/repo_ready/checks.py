@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .agent_security import scan_agent_configs
+
 SKIP_DIRS = {
     ".git",
     ".hg",
@@ -139,7 +141,7 @@ def check_readme(root: Path) -> CheckResult:
             title="README",
             category="docs",
             points=0,
-            max_points=15,
+            max_points=10,
             passed=False,
             message="No README file found.",
             hint="Add a README.md explaining what the project does, how to install it, and how to run it.",
@@ -150,8 +152,8 @@ def check_readme(root: Path) -> CheckResult:
             id="readme",
             title="README",
             category="docs",
-            points=7,
-            max_points=15,
+            points=5,
+            max_points=10,
             passed=False,
             message=f"{readme.name} is very short ({len(text)} chars).",
             hint="Add usage examples, installation steps, and a short overview.",
@@ -160,8 +162,8 @@ def check_readme(root: Path) -> CheckResult:
         id="readme",
         title="README",
         category="docs",
-        points=15,
-        max_points=15,
+        points=10,
+        max_points=10,
         passed=True,
         message=f"Found {readme.name} ({len(text)} chars).",
     )
@@ -395,7 +397,7 @@ def check_secrets(root: Path) -> CheckResult:
             title="Secret & risky file scan",
             category="security",
             points=0,
-            max_points=15,
+            max_points=10,
             passed=False,
             message=f"Potential sensitive files/secrets found: {preview}{extra}.",
             hint="Remove committed secrets, rotate any exposed keys, and add sensitive files to .gitignore.",
@@ -404,10 +406,46 @@ def check_secrets(root: Path) -> CheckResult:
         id="secrets",
         title="Secret & risky file scan",
         category="security",
-        points=15,
-        max_points=15,
+        points=10,
+        max_points=10,
         passed=True,
         message="No risky filenames or common secret patterns detected.",
+    )
+
+
+def check_agent_security(root: Path) -> CheckResult:
+    scanned, findings = scan_agent_configs(root)
+    if scanned == 0:
+        return CheckResult(
+            id="agent_security",
+            title="AI agent & MCP safety",
+            category="ai-security",
+            points=10,
+            max_points=10,
+            passed=True,
+            message="No AI agent instruction or MCP config files found.",
+        )
+    if findings:
+        preview = "; ".join(f"{f.file} [{f.rule}]" for f in findings[:3])
+        extra = f" (+{len(findings) - 3} more)" if len(findings) > 3 else ""
+        return CheckResult(
+            id="agent_security",
+            title="AI agent & MCP safety",
+            category="ai-security",
+            points=0,
+            max_points=10,
+            passed=False,
+            message=f"Found {len(findings)} issue(s) across {scanned} file(s): {preview}{extra}.",
+            hint="Review AGENTS.md, CLAUDE.md, SKILL.md, and mcp.json for hidden instructions, risky shell commands, or hardcoded tokens.",
+        )
+    return CheckResult(
+        id="agent_security",
+        title="AI agent & MCP safety",
+        category="ai-security",
+        points=10,
+        max_points=10,
+        passed=True,
+        message=f"Scanned {scanned} AI agent/MCP file(s); no risks detected.",
     )
 
 
@@ -422,6 +460,7 @@ CHECKS: tuple[Callable[[Path], CheckResult], ...] = (
     check_tests,
     check_gitignore,
     check_secrets,
+    check_agent_security,
 )
 
 

@@ -31,10 +31,10 @@ def _populate_full_repo(root: Path) -> None:
 
 
 class AuditTests(unittest.TestCase):
-    def test_empty_repo_scores_only_secret_check(self) -> None:
+    def test_empty_repo_scores_only_security_checks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             report = checks.audit(tmp)
-            self.assertEqual(report.score, 15)
+            self.assertEqual(report.score, 20)
             self.assertEqual(report.max_score, 100)
             self.assertEqual(report.grade, "F")
 
@@ -51,7 +51,7 @@ class AuditTests(unittest.TestCase):
             (Path(tmp) / "README.md").write_text("# Short\n", encoding="utf-8")
             result = checks.check_readme(Path(tmp))
             self.assertFalse(result.passed)
-            self.assertEqual(result.points, 7)
+            self.assertEqual(result.points, 5)
 
     def test_secret_scan_detects_risky_filename(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

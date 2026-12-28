@@ -8,6 +8,7 @@ import sys
 from typing import Sequence
 
 from . import __version__
+from .agent_security import scan_agent_configs
 from .checks import AuditReport, audit
 
 
@@ -64,6 +65,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit with code 1 if the score is below SCORE (0-100).",
     )
     parser.add_argument(
+        "--agent-only",
+        action="store_true",
+        help="Only scan AI agent instruction files and MCP configs (AGENTS.md, CLAUDE.md, SKILL.md, mcp.json).",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -77,6 +83,32 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.fail_under is not None and not (0 <= args.fail_under <= 100):
         parser.error("--fail-under must be between 0 and 100")
+
+    if args.agent_only:
+        from pathlib import Path
+
+        root = Path(args.path).resolve()
+        if not root.is_dir():
+            print(f"repo-ready: Not a directory: {root}", file=sys.stderr)
+            return 2
+        scanned, findings = scan_agent_configs(root)
+        if args.format == "json":
+            print(
+                json.dumps(
+                    {
+                        "path": str(root),
+                        "files_scanned": scanned,
+                        "findings": [f.to_dict() for f in findings],
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print(f"repo-ready AI agent & MCP scan: {root}")
+            print(f"Files scanned: {scanned} | Findings: {len(findings)}")
+            for f in findings:
+                print(f"[{f.severity.upper()}] {f.file} ({f.rule}): {f.message}")
+        return 1 if findings else 0
 
     try:
         report = audit(args.path)
