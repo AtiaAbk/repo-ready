@@ -8,7 +8,6 @@
 A **zero-dependency Python CLI** that audits any GitHub repository for **AI agent config & MCP security** (`AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.cursorrules`, `mcp.json`), **open-source readiness**, and **basic secret hygiene** — with a score (`0–100`), grade (`A+` to `F`), and actionable checklist.
 
 ---
-
 ## Why `repo-ready`?
 
 Developers copy `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `mcp.json` files from GitHub every day — often without noticing hidden prompt-injection instructions, risky `curl | bash` commands, unpinned `npx` runners, or hardcoded API keys. On top of standard open-source health checks, `repo-ready` audits those AI agent files in under a second with zero external dependencies.
