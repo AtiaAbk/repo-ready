@@ -8,6 +8,8 @@ A safe, read-only tool that checks any downloaded folder or GitHub link **before
 
 **Nothing needs to be installed.** It uses only Python's built-in tools.
 
+![repo-ready CLI terminal demo](assets/demo.svg)
+
 ---
 
 ## Step-by-Step Guide (No Installation Required)

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="430" viewBox="0 0 840 430" role="img" aria-label="repo-ready CLI terminal demo showing 100/100 Grade A+ audit">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 13px; }
+      .dim { fill: #94a3b8; }
+      .cmd { fill: #f8fafc; font-weight: 600; }
+      .prompt { fill: #38bdf8; font-weight: 700; }
+      .pass { fill: #4ade80; font-weight: 700; }
+      .score { fill: #22c55e; font-weight: 700; }
+      .text { fill: #e2e8f0; }
+      .accent { fill: #a78bfa; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="840" height="430" rx="12" fill="url(#bg)" stroke="#1e293b" stroke-width="1.5"/>
+  <!-- Window header -->
+  <rect x="0" y="0" width="840" height="38" rx="12" fill="#1e293b"/>
+  <rect x="0" y="24" width="840" height="14" fill="#1e293b"/>
+  <circle cx="22" cy="19" r="6" fill="#ff5f56"/>
+  <circle cx="42" cy="19" r="6" fill="#ffbd2e"/>
+  <circle cx="62" cy="19" r="6" fill="#27c93f"/>
+  <text x="420" y="23" text-anchor="middle" class="mono dim">repo-ready — AI Agent &amp; MCP Security + OSS Audit</text>
+
+  <!-- Terminal lines -->
+  <text x="24" y="68" class="mono"><tspan class="prompt">$</tspan> <tspan class="cmd">repo-ready .</tspan></text>
+  <text x="24" y="96" class="mono dim">repo-ready audit: ./repo-ready</text>
+  <text x="24" y="118" class="mono"><tspan class="text">Score: </tspan><tspan class="score">100/100</tspan><tspan class="text">  (Grade: </tspan><tspan class="score">A+</tspan><tspan class="text">)</tspan></text>
+  <text x="24" y="138" class="mono dim">--------------------------------------------------------------------------------</text>
+
+  <text x="24" y="162" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> README                       10/10  </tspan><tspan class="dim">Found README.md (4461 chars).</tspan></text>
+  <text x="24" y="182" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> License                      15/15  </tspan><tspan class="dim">Found LICENSE.</tspan></text>
+  <text x="24" y="202" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Contributing guide            5/5   </tspan><tspan class="dim">Found CONTRIBUTING.md.</tspan></text>
+  <text x="24" y="222" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Changelog                     5/5   </tspan><tspan class="dim">Found CHANGELOG.md.</tspan></text>
+  <text x="24" y="242" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Code of conduct               5/5   </tspan><tspan class="dim">Found CODE_OF_CONDUCT.md.</tspan></text>
+  <text x="24" y="262" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Security policy               5/5   </tspan><tspan class="dim">Found SECURITY.md.</tspan></text>
+  <text x="24" y="282" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> GitHub issue &amp; PR templates  10/10  </tspan><tspan class="dim">Found issue and pull request templates.</tspan></text>
+  <text x="24" y="302" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> CI workflow                  10/10  </tspan><tspan class="dim">Found 1 GitHub Actions workflow(s).</tspan></text>
+  <text x="24" y="322" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Test suite                   10/10  </tspan><tspan class="dim">Found a test directory.</tspan></text>
+  <text x="24" y="342" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> .gitignore                    5/5   </tspan><tspan class="dim">Found .gitignore.</tspan></text>
+  <text x="24" y="362" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> Secret &amp; risky file scan     10/10  </tspan><tspan class="dim">No risky filenames or common secret patterns.</tspan></text>
+  <text x="24" y="382" class="mono"><tspan class="pass">[PASS]</tspan><tspan class="text"> AI agent &amp; MCP safety        10/10  </tspan><tspan class="dim">No AI agent instruction or MCP config files.</tspan></text>
+
+  <text x="24" y="410" class="mono"><tspan class="accent">Tip:</tspan><tspan class="dim"> run </tspan><tspan class="cmd">repo-ready . --agent-only --format json</tspan><tspan class="dim"> to gate CI on AI agent &amp; MCP findings.</tspan></text>
+</svg>
