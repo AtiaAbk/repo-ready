@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -28,7 +29,10 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("GitHub Token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("GitHub Fine-Grained Token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")),
+    ("Anthropic API Key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b")),
     ("OpenAI / API Key", re.compile(r"\bsk-[A-Za-z0-9]{32,}\b")),
+    ("Stripe Live Key", re.compile(r"\bsk_live_[0-9a-zA-Z]{24,}\b")),
+    ("Google API Key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("Slack Token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("Private Key Header", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----")),
 ]
@@ -37,10 +41,26 @@ RISKY_FILENAMES = {
     ".env",
     ".env.local",
     ".env.production",
+    ".env.staging",
+    ".env.development",
     "id_rsa",
     "id_ed25519",
+    "id_dsa",
     "credentials.json",
+    "client_secret.json",
+    "service-account.json",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "private.key",
+    "server.key",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".pgpass",
 }
+
+RISKY_EXTENSIONS = {".p12", ".pfx"}
 
 MAX_SCAN_BYTES = 256 * 1024  # 256 KiB per file
 MAX_SCAN_FILES = 500
@@ -58,9 +78,10 @@ class CheckResult:
     passed: bool
     message: str
     hint: str = ""
+    findings: tuple[dict[str, object], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "id": self.id,
             "title": self.title,
             "category": self.category,
@@ -70,6 +91,9 @@ class CheckResult:
             "message": self.message,
             "hint": self.hint,
         }
+        if self.findings:
+            payload["findings"] = list(self.findings)
+        return payload
 
 
 @dataclass(frozen=True)
@@ -88,8 +112,20 @@ class AuditReport:
         return sum(r.max_points for r in self.results)
 
     @property
+    def passed(self) -> int:
+        return sum(1 for r in self.results if r.passed)
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for r in self.results if not r.passed)
+
+    @property
+    def percentage(self) -> float:
+        return (self.score / self.max_score * 100) if self.max_score else 0.0
+
+    @property
     def grade(self) -> str:
-        pct = (self.score / self.max_score * 100) if self.max_score else 0
+        pct = self.percentage
         if pct >= 95:
             return "A+"
         if pct >= 85:
@@ -108,8 +144,8 @@ class AuditReport:
             "score": self.score,
             "max_score": self.max_score,
             "grade": self.grade,
-            "passed": sum(1 for r in self.results if r.passed),
-            "failed": sum(1 for r in self.results if not r.passed),
+            "passed": self.passed,
+            "failed": self.failed,
             "results": [r.to_dict() for r in self.results],
         }
 
@@ -336,6 +372,20 @@ def check_ci(root: Path) -> CheckResult:
             passed=True,
             message=f"Found {len(workflows)} GitHub Actions workflow(s).",
         )
+    alt_ci = _find_first(
+        root,
+        (".gitlab-ci.yml", ".circleci/config.yml", "azure-pipelines.yml", "Jenkinsfile"),
+    )
+    if alt_ci is not None:
+        return CheckResult(
+            id="ci_workflow",
+            title="CI workflow",
+            category="quality",
+            points=10,
+            max_points=10,
+            passed=True,
+            message=f"Found CI configuration ({alt_ci.relative_to(root).as_posix()}).",
+        )
     return CheckResult(
         id="ci_workflow",
         title="CI workflow",
@@ -359,6 +409,20 @@ def check_tests(root: Path) -> CheckResult:
             max_points=10,
             passed=True,
             message="Found a test directory.",
+        )
+    test_cfg = _find_first(
+        root,
+        ("pytest.ini", "vitest.config.ts", "vitest.config.js", "jest.config.js", "jest.config.ts"),
+    )
+    if test_cfg is not None:
+        return CheckResult(
+            id="tests",
+            title="Test suite",
+            category="quality",
+            points=10,
+            max_points=10,
+            passed=True,
+            message=f"Found test configuration ({test_cfg.name}).",
         )
     return CheckResult(
         id="tests",
@@ -396,12 +460,48 @@ def check_gitignore(root: Path) -> CheckResult:
     )
 
 
-def check_secrets(root: Path) -> CheckResult:
-    findings: list[str] = []
+def _find_active_git_hooks(root: Path) -> list[dict[str, object]]:
+    hooks_dir = root / ".git" / "hooks"
+    if not hooks_dir.is_dir():
+        return []
+    hooks: list[dict[str, object]] = []
+    for entry in sorted(hooks_dir.iterdir()):
+        if entry.is_file() and not entry.name.endswith(".sample"):
+            rel = entry.relative_to(root).as_posix()
+            hooks.append(
+                {
+                    "file": rel,
+                    "rule": "active-git-hook",
+                    "label": "active git hook",
+                    "severity": "high",
+                    "line": 1,
+                    "message": f"Active Git hook script '{entry.name}' executes automatically on git actions.",
+                }
+            )
+    return hooks
+
+
+def check_secrets(
+    root: Path,
+    *,
+    extra_patterns: Iterable[tuple[str, re.Pattern[str]]] = (),
+) -> CheckResult:
+    patterns = [*SECRET_PATTERNS, *extra_patterns]
+    findings: list[dict[str, object]] = _find_active_git_hooks(root)
+
     for path in _iter_files(root):
         rel = path.relative_to(root).as_posix()
-        if path.name in RISKY_FILENAMES:
-            findings.append(f"{rel} (risky filename)")
+        if path.name in RISKY_FILENAMES or path.suffix.lower() in RISKY_EXTENSIONS:
+            findings.append(
+                {
+                    "file": rel,
+                    "rule": "risky-filename",
+                    "label": "risky filename",
+                    "severity": "high",
+                    "line": 1,
+                    "message": f"Risky sensitive file '{rel}' should not be committed.",
+                }
+            )
             continue
         try:
             if path.stat().st_size > MAX_SCAN_BYTES:
@@ -409,12 +509,26 @@ def check_secrets(root: Path) -> CheckResult:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for label, pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.append(f"{rel} ({label})")
-                break
+        for label, pattern in patterns:
+            for match in pattern.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                findings.append(
+                    {
+                        "file": rel,
+                        "rule": label.lower().replace(" ", "-").replace("/", "-"),
+                        "label": label,
+                        "severity": "high",
+                        "line": line,
+                        "message": f"Detected {label} at {rel}:{line}.",
+                    }
+                )
+
     if findings:
-        preview = ", ".join(findings[:3])
+        labels = []
+        for f in findings[:3]:
+            loc = f"{f['file']}:{f['line']}" if f.get("line") else str(f["file"])
+            labels.append(f"{loc} ({f.get('label', f['rule'])})")
+        preview = ", ".join(labels)
         extra = f" (+{len(findings) - 3} more)" if len(findings) > 3 else ""
         return CheckResult(
             id="secrets",
@@ -424,7 +538,8 @@ def check_secrets(root: Path) -> CheckResult:
             max_points=10,
             passed=False,
             message=f"Potential sensitive files/secrets found: {preview}{extra}.",
-            hint="Remove committed secrets, rotate any exposed keys, and add sensitive files to .gitignore.",
+            hint="Remove committed secrets, rotate any exposed keys, inspect active git hooks, and update .gitignore.",
+            findings=tuple(findings),
         )
     return CheckResult(
         id="secrets",
@@ -433,12 +548,16 @@ def check_secrets(root: Path) -> CheckResult:
         points=10,
         max_points=10,
         passed=True,
-        message="No risky filenames or common secret patterns detected.",
+        message="No risky filenames, active git hooks, or common secret patterns detected.",
     )
 
 
-def check_agent_security(root: Path) -> CheckResult:
-    scanned, findings = scan_agent_configs(root)
+def check_agent_security(
+    root: Path,
+    *,
+    allowlist: Iterable[str] = (),
+) -> CheckResult:
+    scanned, findings = scan_agent_configs(root, allowlist=allowlist)
     if scanned == 0:
         return CheckResult(
             id="agent_security",
@@ -450,7 +569,10 @@ def check_agent_security(root: Path) -> CheckResult:
             message="No AI agent instruction or MCP config files found.",
         )
     if findings:
-        preview = "; ".join(f"{f.file} [{f.rule}]" for f in findings[:3])
+        preview = "; ".join(
+            f"{f.file}:{f.line} [{f.rule}]" if f.line else f"{f.file} [{f.rule}]"
+            for f in findings[:3]
+        )
         extra = f" (+{len(findings) - 3} more)" if len(findings) > 3 else ""
         return CheckResult(
             id="agent_security",
@@ -461,6 +583,7 @@ def check_agent_security(root: Path) -> CheckResult:
             passed=False,
             message=f"Found {len(findings)} issue(s) across {scanned} file(s): {preview}{extra}.",
             hint="Review AGENTS.md, CLAUDE.md, SKILL.md, and mcp.json for hidden instructions, risky shell commands, or hardcoded tokens.",
+            findings=tuple(f.to_dict() for f in findings),
         )
     return CheckResult(
         id="agent_security",
@@ -503,8 +626,29 @@ CHECK_BY_ID: dict[str, Callable[[Path], CheckResult]] = {
     "agent_security": check_agent_security,
 }
 
+CHECK_DESCRIPTIONS: dict[str, str] = {
+    "readme": "Presence and minimum length (>=120 chars) of README file.",
+    "license": "Presence of LICENSE, LICENSE.md, LICENSE.txt, or COPYING.",
+    "contributing": "Presence of CONTRIBUTING.md guide.",
+    "changelog": "Presence of CHANGELOG.md or release notes.",
+    "code_of_conduct": "Presence of CODE_OF_CONDUCT.md.",
+    "security_policy": "Presence of SECURITY.md vulnerability reporting guide.",
+    "github_templates": "Presence of GitHub issue and pull request templates.",
+    "ci_workflow": "CI configuration (.github/workflows, GitLab, CircleCI, Azure, Jenkins).",
+    "tests": "Test suite directory or test runner configuration.",
+    "gitignore": "Presence of .gitignore file.",
+    "secrets": "Risky filenames, active .git/hooks scripts, and common secret patterns.",
+    "agent_security": "Prompt injection, hidden instructions, risky shell, and MCP config audit.",
+}
 
-def audit(path: str | Path, *, ignore: set[str] | frozenset[str] = frozenset()) -> AuditReport:
+
+def audit(
+    path: str | Path,
+    *,
+    ignore: set[str] | frozenset[str] = frozenset(),
+    trusted_mcp_packages: Iterable[str] = (),
+    extra_secret_patterns: Iterable[tuple[str, re.Pattern[str]]] = (),
+) -> AuditReport:
     """Run all non-ignored readiness checks on *path* and return an AuditReport."""
     unknown = sorted(set(ignore) - set(CHECK_BY_ID))
     if unknown:
@@ -513,7 +657,16 @@ def audit(path: str | Path, *, ignore: set[str] | frozenset[str] = frozenset()) 
     root = Path(path).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Not a directory: {root}")
-    return AuditReport(
-        path=str(root),
-        results=[check(root) for check_id, check in CHECK_BY_ID.items() if check_id not in ignore],
-    )
+
+    results: list[CheckResult] = []
+    for check_id, check in CHECK_BY_ID.items():
+        if check_id in ignore:
+            continue
+        if check_id == "secrets":
+            results.append(check_secrets(root, extra_patterns=extra_secret_patterns))
+        elif check_id == "agent_security":
+            results.append(check_agent_security(root, allowlist=trusted_mcp_packages))
+        else:
+            results.append(check(root))
+
+    return AuditReport(path=str(root), results=results)

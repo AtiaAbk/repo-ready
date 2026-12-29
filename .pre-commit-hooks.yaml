@@ -1,0 +1,17 @@
+- id: repo-ready-agent
+  name: repo-ready AI agent & MCP security scan
+  description: Scan AGENTS.md, CLAUDE.md, SKILL.md, .cursorrules, and mcp.json before committing.
+  entry: repo-ready
+  args: [".", "--agent-only"]
+  language: python
+  pass_filenames: false
+  always_run: true
+
+- id: repo-ready
+  name: repo-ready repository hygiene audit
+  description: Audit open-source readiness, secrets, and AI agent/MCP safety.
+  entry: repo-ready
+  args: [".", "--fail-under", "80"]
+  language: python
+  pass_filenames: false
+  always_run: true
