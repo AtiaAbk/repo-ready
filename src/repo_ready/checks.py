@@ -201,7 +201,7 @@ def check_contributing(root: Path) -> CheckResult:
             title="Contributing guide",
             category="community",
             points=0,
-            max_points=10,
+            max_points=5,
             passed=False,
             message="No CONTRIBUTING.md found.",
             hint="Add CONTRIBUTING.md explaining setup, running tests, and opening a pull request.",
@@ -210,8 +210,32 @@ def check_contributing(root: Path) -> CheckResult:
         id="contributing",
         title="Contributing guide",
         category="community",
-        points=10,
-        max_points=10,
+        points=5,
+        max_points=5,
+        passed=True,
+        message=f"Found {path.relative_to(root).as_posix()}.",
+    )
+
+
+def check_changelog(root: Path) -> CheckResult:
+    path = _find_first(root, ("CHANGELOG.md", "CHANGELOG.rst", "CHANGELOG.txt", "NEWS.md"))
+    if path is None:
+        return CheckResult(
+            id="changelog",
+            title="Changelog",
+            category="docs",
+            points=0,
+            max_points=5,
+            passed=False,
+            message="No CHANGELOG.md or release notes found.",
+            hint="Add CHANGELOG.md to document notable changes between releases.",
+        )
+    return CheckResult(
+        id="changelog",
+        title="Changelog",
+        category="docs",
+        points=5,
+        max_points=5,
         passed=True,
         message=f"Found {path.relative_to(root).as_posix()}.",
     )
@@ -453,6 +477,7 @@ CHECKS: tuple[Callable[[Path], CheckResult], ...] = (
     check_readme,
     check_license,
     check_contributing,
+    check_changelog,
     check_code_of_conduct,
     check_security_policy,
     check_templates,
@@ -467,6 +492,7 @@ CHECK_BY_ID: dict[str, Callable[[Path], CheckResult]] = {
     "readme": check_readme,
     "license": check_license,
     "contributing": check_contributing,
+    "changelog": check_changelog,
     "code_of_conduct": check_code_of_conduct,
     "security_policy": check_security_policy,
     "github_templates": check_templates,

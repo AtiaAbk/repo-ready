@@ -16,6 +16,7 @@ def _populate_full_repo(root: Path) -> None:
     (root / "README.md").write_text("# Sample Project\n\n" + "Detailed docs. " * 20, encoding="utf-8")
     (root / "LICENSE").write_text("MIT License\n", encoding="utf-8")
     (root / "CONTRIBUTING.md").write_text("# Contributing\n", encoding="utf-8")
+    (root / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
     (root / "CODE_OF_CONDUCT.md").write_text("# Code of Conduct\n", encoding="utf-8")
     (root / "SECURITY.md").write_text("# Security\n", encoding="utf-8")
     (root / ".gitignore").write_text(".env\n__pycache__/\n", encoding="utf-8")
@@ -77,6 +78,24 @@ class AuditTests(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertEqual(result.points, 5)
             self.assertIn("issue template", result.message)
+
+    def test_changelog_check_passes_and_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = checks.check_changelog(Path(tmp))
+            self.assertFalse(missing.passed)
+            self.assertEqual(missing.points, 0)
+            self.assertEqual(missing.max_points, 5)
+
+            (Path(tmp) / "NEWS.md").write_text("# News\n", encoding="utf-8")
+            news = checks.check_changelog(Path(tmp))
+            self.assertTrue(news.passed)
+            self.assertEqual(news.points, 5)
+            self.assertIn("NEWS.md", news.message)
+
+            (Path(tmp) / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
+            changelog = checks.check_changelog(Path(tmp))
+            self.assertTrue(changelog.passed)
+            self.assertIn("CHANGELOG.md", changelog.message)
 
 
 class CliTests(unittest.TestCase):
