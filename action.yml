@@ -1,0 +1,89 @@
+name: "repo-ready"
+description: "Zero-dependency open-source readiness, secret hygiene, and AI agent/MCP security audit."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  path:
+    description: "Repository path or GitHub URL to audit."
+    required: false
+    default: "."
+  fail-under:
+    description: "Minimum passing score (0-100) for full audit mode."
+    required: false
+    default: ""
+  agent-only:
+    description: "Set to 'true' to scan only AI agent instructions and MCP configs."
+    required: false
+    default: "false"
+  format:
+    description: "Output format (text, markdown, json, html, sarif, badge)."
+    required: false
+    default: "markdown"
+  ignore:
+    description: "Comma-separated check IDs to skip."
+    required: false
+    default: ""
+  python-version:
+    description: "Python version to use."
+    required: false
+    default: "3.12"
+
+outputs:
+  score:
+    description: "Audit score (in full audit mode)."
+    value: ${{ steps.run-audit.outputs.score }}
+  grade:
+    description: "Audit letter grade (in full audit mode)."
+    value: ${{ steps.run-audit.outputs.grade }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Run repo-ready
+      id: run-audit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_AGENT_ONLY: ${{ inputs.agent-only }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+      run: |
+        export PYTHONPATH="${ACTION_PATH}/src"
+        ARGS=("${INPUT_PATH}" "--format" "${INPUT_FORMAT}")
+
+        if [ "${INPUT_AGENT_ONLY}" = "true" ]; then
+          ARGS+=("--agent-only")
+        else
+          if [ -n "${INPUT_FAIL_UNDER}" ]; then
+            ARGS+=("--fail-under" "${INPUT_FAIL_UNDER}")
+          fi
+          if [ -n "${INPUT_IGNORE}" ]; then
+            ARGS+=("--ignore" "${INPUT_IGNORE}")
+          fi
+          JSON_OUT=$(python -m repo_ready "${INPUT_PATH}" --format json ${INPUT_IGNORE:+--ignore "$INPUT_IGNORE"} || true)
+          if [ -n "${JSON_OUT}" ]; then
+            SCORE=$(python -c 'import json,sys; d=json.loads(sys.stdin.read()); print(d.get("score",""))' <<< "${JSON_OUT}" || true)
+            GRADE=$(python -c 'import json,sys; d=json.loads(sys.stdin.read()); print(d.get("grade",""))' <<< "${JSON_OUT}" || true)
+            echo "score=${SCORE}" >> "${GITHUB_OUTPUT}"
+            echo "grade=${GRADE}" >> "${GITHUB_OUTPUT}"
+          fi
+        fi
+
+        set +e
+        OUTPUT=$(python -m repo_ready "${ARGS[@]}")
+        STATUS=$?
+        set -e
+
+        printf '%s\n' "${OUTPUT}"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && { [ "${INPUT_FORMAT}" = "markdown" ] || [ "${INPUT_FORMAT}" = "text" ]; }; then
+          printf '%s\n' "${OUTPUT}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+        exit "${STATUS}"

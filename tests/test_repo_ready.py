@@ -157,6 +157,71 @@ class CliTests(unittest.TestCase):
             self.assertEqual(rc, 2)
             self.assertIn("does_not_exist", err.getvalue())
 
+    def test_active_git_hook_flagged_while_sample_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks = Path(tmp) / ".git" / "hooks"
+            hooks.mkdir(parents=True)
+            (hooks / "pre-commit.sample").write_text("#!/bin/sh\n", encoding="utf-8")
+            self.assertTrue(checks.check_secrets(Path(tmp)).passed)
+
+            (hooks / "post-checkout").write_text("#!/bin/sh\necho pwn\n", encoding="utf-8")
+            res = checks.check_secrets(Path(tmp))
+            self.assertFalse(res.passed)
+            self.assertIn("active git hook", res.message)
+
+    def test_secret_scan_detects_line_number_and_google_key(self) -> None:
+        fake_google = "AIza" + "0123456789ABCDEFGHIJKLMNOPQRSTUVWX_"
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "app.py").write_text(f"a = 1\nb = 2\nKEY = '{fake_google}'\n", encoding="utf-8")
+            res = checks.check_secrets(Path(tmp))
+            self.assertFalse(res.passed)
+            self.assertEqual(res.findings[0]["line"], 3)
+            self.assertIn("app.py:3", res.message)
+
+    def test_alt_ci_and_test_config_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".gitlab-ci.yml").write_text("stages: [test]\n", encoding="utf-8")
+            (Path(tmp) / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+            self.assertTrue(checks.check_ci(Path(tmp)).passed)
+            self.assertTrue(checks.check_tests(Path(tmp)).passed)
+
+    def test_project_config_file_and_no_config_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _populate_full_repo(root)
+            (root / ".repo-ready.json").write_text(
+                json.dumps(
+                    {
+                        "ignore": ["changelog"],
+                        "fail_under": 95,
+                        "extra_secret_patterns": [{"name": "Internal Token", "pattern": "INTTOK_[0-9]{4}"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (root / "notes.txt").write_text("token = INTTOK_" + "1234\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli.main([tmp, "--format", "json"])
+            self.assertEqual(rc, 1)
+            payload = json.loads(buf.getvalue())
+            ids = {r["id"] for r in payload["results"]}
+            self.assertNotIn("changelog", ids)
+            self.assertEqual(payload["score"], 85)
+
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = cli.main([tmp, "--no-config", "--format", "json"])
+            self.assertEqual(rc2, 0)
+
+    def test_list_checks_prints_ids(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cli.main(["--list-checks"])
+        self.assertEqual(rc, 0)
+        self.assertIn("agent_security", buf.getvalue())
+        self.assertIn("secrets", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
