@@ -54,6 +54,64 @@ class AuditTests(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertEqual(result.points, 5)
 
+    def test_readme_relative_links_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "setup.md").touch()
+            (docs / "user guide.md").touch()
+            (root / "README.md").write_text(
+                "Detailed documentation. " * 10 + "\n"
+                "[Guide](docs/setup.md#install)\n"
+                '[Directory](docs/) [Title](docs/setup.md "Setup")\n'
+                "[Spaces](docs/user%20guide.md) [Angle](<docs/user guide.md>)\n"
+                "[Web](https://example.com/nonexistent) [HTTP](http://example.com/no)\n"
+                "[Email](mailto:help@example.com) [Heading](#intro)\n"
+                "[Network](//example.com/no) [Root path](/docs/no.md)\n"
+                "`[Inline example](missing.md)`\n"
+                "Not a link: abc](missing.md)\n"
+                "[![badge](https://example.com/badge.svg)](docs/setup.md)\n"
+                "```markdown\n[Example](not-present.md)\n~~~~\n[Still fenced](absent.md)\n```\n"
+                "~~~markdown\n[Example](unavailable.md)\n~~~\n",
+                encoding="utf-8",
+            )
+            result = checks.check_readme(root)
+            self.assertTrue(result.passed, result.message)
+            self.assertEqual(result.points, 10)
+
+    def test_readme_broken_relative_links_are_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            readme = root / "README.md"
+            readme.write_text(
+                "Detailed documentation. " * 10 + "\n"
+                "[Missing](docs/nonexistent.md#install)\n"
+                "[Another](docs/absent.md)\n",
+                encoding="utf-8",
+            )
+            result = checks.check_readme(root)
+            self.assertFalse(result.passed)
+            self.assertEqual(result.points, 5)
+            self.assertIn("docs/nonexistent.md", result.message)
+            self.assertIn("docs/absent.md", result.message)
+            self.assertEqual([f["line"] for f in result.findings], [2, 3])
+
+    def test_readme_cli_reports_broken_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _populate_full_repo(root)
+            with (root / "README.md").open("a", encoding="utf-8") as readme:
+                readme.write("\n[Broken](missing.md)\n")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                cli.main([tmp, "--format", "json"])
+            report = json.loads(output.getvalue())
+            readme_result = next(r for r in report["results"] if r["id"] == "readme")
+            self.assertFalse(readme_result["passed"])
+            self.assertEqual(report["max_score"], 100)
+            self.assertIn("missing.md", readme_result["message"])
+
     def test_secret_scan_detects_risky_filename(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / ".env").write_text("FOO=bar\n", encoding="utf-8")

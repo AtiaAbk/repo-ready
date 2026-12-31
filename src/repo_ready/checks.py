@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
+from urllib.parse import unquote
 
 from .agent_security import scan_agent_configs
 
@@ -169,6 +170,59 @@ def _iter_files(root: Path, limit: int = MAX_SCAN_FILES) -> list[Path]:
     return found
 
 
+# Inline Markdown link destinations, including images, optional titles, and
+# angle-bracket destinations (which can contain spaces).
+_MARKDOWN_LINK = re.compile(
+    r"""(?<!\\)\[(?:\\.|[^\[\]\\\n]|\[[^\[\]\n]*\])*\]\(\s*(?:<([^<>\n]+)>|((?:\\[()]|[^()\s\\]|\([^()\n]*\))+))"""
+    r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)"""
+)
+_MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def _broken_readme_links(root: Path, text: str) -> list[dict[str, object]]:
+    findings: list[dict[str, object]] = []
+    root = root.resolve()
+    fence = ""
+    for line_number, line in enumerate(text.splitlines(), 1):
+        marker = _MARKDOWN_FENCE.match(line)
+        if fence:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        # Do not treat Markdown examples inside inline code as links.
+        line = re.sub(r"(`+).*?\1", "", line)
+        for match in _MARKDOWN_LINK.finditer(line):
+            target = match[1] or match[2]
+            if target.startswith(("#", "/")) or _URI_SCHEME.match(target):
+                continue
+            # Ignore fragments and query strings; percent-encoded filename
+            # characters are decoded only after these delimiters are stripped.
+            path = unquote(re.split(r"[?#]", target, maxsplit=1)[0])
+            path = re.sub(r"\\([()])", r"\1", path)
+            if not path:
+                continue
+            try:
+                destination = (root / path).resolve()
+                exists = destination.is_relative_to(root) and destination.exists()
+            except (OSError, RuntimeError, ValueError):
+                exists = False
+            if not exists:
+                findings.append(
+                    {
+                        "line": line_number,
+                        "rule": "broken-readme-link",
+                        "label": "broken relative link",
+                        "severity": "low",
+                        "message": f"Relative link target '{target}' does not exist within the repository.",
+                    }
+                )
+    return findings
+
+
 def check_readme(root: Path) -> CheckResult:
     readme = _find_first(root, ("README.md", "README.rst", "README.txt", "readme.md"))
     if readme is None:
@@ -182,7 +236,27 @@ def check_readme(root: Path) -> CheckResult:
             message="No README file found.",
             hint="Add a README.md explaining what the project does, how to install it, and how to run it.",
         )
-    text = readme.read_text(encoding="utf-8", errors="ignore").strip()
+    raw_text = readme.read_text(encoding="utf-8", errors="ignore")
+    text = raw_text.strip()
+    if readme.suffix.lower() == ".md":
+        findings = _broken_readme_links(root, raw_text)
+        if findings:
+            for finding in findings:
+                finding["file"] = readme.name
+            details = " ".join(str(f["message"]) for f in findings[:3])
+            if len(findings) > 3:
+                details += f" (+{len(findings) - 3} more)"
+            return CheckResult(
+                id="readme",
+                title="README",
+                category="docs",
+                points=5,
+                max_points=10,
+                passed=False,
+                message=f"{readme.name} has {len(findings)} broken relative link(s). {details}",
+                hint="Update links to point to existing files or directories in the repository.",
+                findings=tuple(findings),
+            )
     if len(text) < 120:
         return CheckResult(
             id="readme",
@@ -627,7 +701,7 @@ CHECK_BY_ID: dict[str, Callable[[Path], CheckResult]] = {
 }
 
 CHECK_DESCRIPTIONS: dict[str, str] = {
-    "readme": "Presence and minimum length (>=120 chars) of README file.",
+    "readme": "README presence, minimum length (>=120 chars), and relative Markdown links.",
     "license": "Presence of LICENSE, LICENSE.md, LICENSE.txt, or COPYING.",
     "contributing": "Presence of CONTRIBUTING.md guide.",
     "changelog": "Presence of CHANGELOG.md or release notes.",

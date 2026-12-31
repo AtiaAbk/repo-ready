@@ -113,7 +113,7 @@ PYTHONPATH=src python3 -m repo_ready "/path/to/folder"
 | :--- | :--- | :---: |
 | **AI agent & MCP safety** | Hidden Unicode traps, prompt overrides, risky shell commands, hardcoded keys in `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.cursorrules`, `mcp.json` | 10 |
 | **Secret & risky file scan** | Committed `.env` or key files, active `.git/hooks/` scripts, and leaked API keys/tokens | 10 |
-| **README** | Clear project description (`README.md`) | 10 |
+| **README** | Clear project description and valid inline relative links (`README.md`) | 10 |
 | **License** | Permission file (`LICENSE`) | 15 |
 | **Contributing guide** | `CONTRIBUTING.md` | 5 |
 | **Changelog** | `CHANGELOG.md` / `NEWS.md` | 5 |
