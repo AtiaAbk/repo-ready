@@ -12,7 +12,6 @@ Thank you to everyone who has contributed to **repo-ready**!
 | :--- | :--- | :--- | :--- |
 | [@chenhuaicy](https://github.com/chenhuaicy) | Detect broken relative README links with regression tests | [#13](https://github.com/AtiaAbk/repo-ready/pull/13) | 2026-12-31 |
 | [@syedsaeedalsefat-max](https://github.com/syedsaeedalsefat-max) | Localhost web UI, expanded AI/MCP checks, remote scanning, and README updates | [#12](https://github.com/AtiaAbk/repo-ready/pull/12) | 2026-12-29 |
-| [@ps999-dev](https://github.com/ps999-dev) | README cleanup | [#8](https://github.com/AtiaAbk/repo-ready/pull/8) | 2026-12-28 |
 
 ---
 
